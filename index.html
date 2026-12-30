@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Batch Plant - Overtime & Leave Management</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- SheetJS for Excel Export & In-Page Spreadsheet Preview -->
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.1/package/dist/xlsx.full.min.js"></script>
+    <!-- Chart.js for Dashboard Pie Charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase SDK (App, Auth, Realtime Database) -->
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-database-compat.js"></script>
+</head>
+<body>
+    <div class="bg-overlay"></div>
+
+    <div class="app-container">
+        <!-- LEFT SIDEBAR -->
+        <aside class="sidebar">
+            <div class="sidebar-top-row">
+                <div class="logo-box">
+                    <img src="side-banner.jpg" alt="AkijBashir Group Logo" class="animated-logo" onerror="this.onerror=null; this.src='logo.png';">
+                </div>
+                <button type="button" class="mobile-menu-toggle" onclick="toggleMobileNav()">☰ Menu</button>
+            </div>
+            <nav class="nav-menu" id="nav-menu">
+                <button class="nav-btn active" data-target="dashboard-section">📊 Dashboard</button>
+                <button class="nav-btn" data-target="mgmt-section">👔 Management Manpower</button>
+                <button class="nav-btn" data-target="non-mgmt-section">🛠️ Non Management Manpower</button>
+                <button class="nav-btn" data-target="overtime-section">⏱️ Overtime Management</button>
+                <button class="nav-btn" data-target="leave-section">📅 Leave Management</button>
+                <button class="nav-btn" data-target="docs-section">📁 Documents</button>
+            </nav>
+        </aside>
+
+        <!-- MAIN WORKSPACE -->
+        <main class="main-content">
+            <!-- TOP HEADER BAR -->
+            <header class="top-header">
+                <div class="header-left">
+                    <h1>Batch Plant</h1>
+                    <p>Akij Glass Industries Ltd — Madhabpur, Habiganj</p>
+                </div>
+                <div class="header-right">
+                    <div class="title-login-row">
+                        <span class="portal-tag">Overtime and Leave Management</span>
+                        <div class="auth-buttons">
+                            <button id="change-pass-btn" class="btn btn-secondary hidden">Change Password</button>
+                            <button id="auth-btn" class="btn btn-primary">Login</button>
+                        </div>
+                    </div>
+                    <div class="live-telemetry">
+                        <span id="live-day">--</span> |
+                        <span id="live-date">--</span> |
+                        <span id="live-time">--</span> |
+                        <span id="live-temp">Temp: --°C</span> |
+                        <span id="live-hum">Hum: --%</span>
+                    </div>
+                </div>
+            </header>
+
+            <!-- 1. DASHBOARD SECTION -->
+            <section id="dashboard-section" class="content-section active">
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <h3>Management Manpower</h3>
+                        <p id="kpi-mgmt">0</p>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Non-Management Manpower</h3>
+                        <p id="kpi-non-mgmt">0</p>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Total Overtime Hours</h3>
+                        <p id="kpi-ot">0 hrs</p>
+                        <div class="kpi-month-select">
+                            <label for="dash-ot-month">Month:</label>
+                            <input type="month" id="dash-ot-month" onchange="updateDashboard()">
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Monthly Total Leave Spent</h3>
+                        <p id="kpi-leave">0 days</p>
+                        <div class="kpi-month-select">
+                            <label for="dash-leave-month">Month:</label>
+                            <input type="month" id="dash-leave-month" onchange="updateDashboard()">
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <h3>Uploaded Documents</h3>
+                        <p id="kpi-docs">0</p>
+                    </div>
+                </div>
+
+                <!-- PIE CHARTS (MONTH-WISE TOTALS: JAN, FEB, MAR, ETC.) -->
+                <div class="charts-grid">
+                    <div class="chart-card">
+                        <h3>Overtime Hours (Month-Wise)</h3>
+                        <div class="chart-canvas-box">
+                            <canvas id="otPieChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="chart-card">
+                        <h3>Total Leave Spent (Month-Wise)</h3>
+                        <div class="chart-canvas-box">
+                            <canvas id="leavePieChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 2. MANAGEMENT MANPOWER SECTION -->
+            <section id="mgmt-section" class="content-section">
+                <div class="section-header">
+                    <h2>Management Manpower</h2>
+                    <div class="action-group">
+                        <button class="btn btn-success" onclick="exportTableToExcel('mgmt')">Export to Excel</button>
+                        <button class="btn btn-primary admin-only hidden" onclick="openEmpModal('mgmt')">+ Add Employee</button>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>SL</th>
+                                <th>Name</th>
+                                <th>Designation</th>
+                                <th>Enroll</th>
+                                <th>Email</th>
+                                <th>Contact Number</th>
+                                <th>Joining Date</th>
+                                <th>Day Off</th>
+                                <th>Blood Group</th>
+                                <th>Permanent Address</th>
+                                <th class="admin-only hidden">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="mgmt-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 3. NON-MANAGEMENT MANPOWER SECTION -->
+            <section id="non-mgmt-section" class="content-section">
+                <div class="section-header">
+                    <h2>Non-Management Manpower</h2>
+                    <div class="action-group">
+                        <button class="btn btn-success" onclick="exportTableToExcel('non-mgmt')">Export to Excel</button>
+                        <button class="btn btn-primary admin-only hidden" onclick="openEmpModal('non-mgmt')">+ Add Employee</button>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>SL</th>
+                                <th>Name</th>
+                                <th>Designation</th>
+                                <th>Enroll</th>
+                                <th>Contact Number</th>
+                                <th>Joining Date</th>
+                                <th>Day Off</th>
+                                <th>Blood Group</th>
+                                <th>Permanent Address</th>
+                                <th class="admin-only hidden">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="non-mgmt-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 4. OVERTIME MANAGEMENT SECTION -->
+            <section id="overtime-section" class="content-section">
+                <div class="section-header">
+                    <div>
+                        <h2>Overtime Management (Non-Management Only)</h2>
+                        <div class="filter-bar">
+                            <label>Filter Month: <input type="month" id="ot-month-filter" onchange="renderOvertime()"></label>
+                        </div>
+                    </div>
+                    <div class="action-group">
+                        <button class="btn btn-success" onclick="exportTableToExcel('overtime')">Export Monthly Excel</button>
+                        <button class="btn btn-primary admin-only hidden" onclick="openOTModal()">+ Post Overtime</button>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>SL</th>
+                                <th>Name</th>
+                                <th>Designation</th>
+                                <th>Enroll</th>
+                                <th>Date</th>
+                                <th>Starting Time</th>
+                                <th>Ending Time</th>
+                                <th>Working Hours</th>
+                                <th>Remarks</th>
+                                <th class="admin-only hidden">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ot-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 5. LEAVE MANAGEMENT SECTION -->
+            <section id="leave-section" class="content-section">
+                <div class="section-header">
+                    <div>
+                        <h2>Leave Management (Non-Management Only)</h2>
+                        <div class="filter-bar">
+                            <label>Filter Month: <input type="month" id="leave-month-filter" onchange="renderLeave()"></label>
+                        </div>
+                    </div>
+                    <div class="action-group">
+                        <button class="btn btn-success" onclick="exportTableToExcel('leave')">Export Monthly Excel</button>
+                        <button class="btn btn-primary admin-only hidden" onclick="openLeaveModal()">+ Post Leave</button>
+                    </div>
+                </div>
+                <div class="leave-rules-banner">
+                    <strong>Annual Leave Policy Limits:</strong> Sick Leave (SL): Max 14 days/yr | Casual Leave (CL): Max 10 days/yr | Earn Leave (EL): Max 20 days/yr | Leave Without Pay (LWP): Not fixed
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>SL</th>
+                                <th>Enroll</th>
+                                <th>Name</th>
+                                <th>Designation</th>
+                                <th>Leave Type</th>
+                                <th>From Date</th>
+                                <th>To Date</th>
+                                <th>Total Days</th>
+                                <th>Remaining Quota</th>
+                                <th>Reason</th>
+                                <th class="admin-only hidden">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leave-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- 6. DOCUMENTS SECTION (<10MB) -->
+            <section id="docs-section" class="content-section">
+                <div class="section-header">
+                    <h2>Documents & Attachments (Max 10MB)</h2>
+                    <div class="action-group">
+                        <input type="file" id="doc-upload-input" class="hidden" onchange="handleDocUpload(event)">
+                        <button class="btn btn-primary admin-only hidden" onclick="triggerDocPicker()">+ Upload Document (&lt;10MB)</button>
+                    </div>
+                </div>
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>SL</th>
+                                <th>Document Name</th>
+                                <th>Size</th>
+                                <th>Uploaded Date</th>
+                                <th class="actions-col-right">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="docs-tbody"></tbody>
+                    </table>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL: ADMIN LOGIN -->
+    <div id="login-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3>Batch Plant Admin Login</h3>
+            <form onsubmit="submitLogin(event)">
+                <label>Password</label>
+                <input type="password" id="login-password" required placeholder="Enter Section Password">
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('login-modal')">Cancel</button>
+                    <button type="submit" id="login-submit-btn" class="btn btn-primary">Login</button>
+                </div>
+            </form>
+            <div class="forgot-box">
+                <a href="#" onclick="toggleForgotInfo(event)">Forgot Password?</a>
+                <div id="forgot-info" class="hidden">
+                    <p style="color:#b91c1c; font-weight:600;">If you forgot the password, please contact admin.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL: CHANGE PASSWORD -->
+    <div id="change-pass-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3>Change Batch Plant Password</h3>
+            <form onsubmit="submitChangePassword(event)">
+                <label>New Password (Min 6 characters)</label>
+                <input type="password" id="new-password" minlength="6" required>
+                <label>Confirm New Password</label>
+                <input type="password" id="confirm-password" minlength="6" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('change-pass-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Update Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / EDIT EMPLOYEE -->
+    <div id="emp-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3 id="emp-modal-title">Add Employee</h3>
+            <form onsubmit="submitEmployeeForm(event)">
+                <input type="hidden" id="emp-id">
+                <input type="hidden" id="emp-type">
+                <div class="form-grid">
+                    <div>
+                        <label>Serial No (SL)</label>
+                        <input type="text" id="emp-sl" required placeholder="e.g. 1">
+                    </div>
+                    <div>
+                        <label>Enroll</label>
+                        <input type="text" id="emp-enroll" required>
+                    </div>
+                </div>
+                <label>Name</label>
+                <input type="text" id="emp-name" required>
+                <label>Designation</label>
+                <select id="emp-designation" required></select>
+                <div id="emp-email-group" class="hidden">
+                    <label>Email Address</label>
+                    <input type="email" id="emp-email" placeholder="example@domain.com">
+                </div>
+                <div class="form-grid">
+                    <div>
+                        <label>Contact Number</label>
+                        <input type="text" id="emp-contact" required>
+                    </div>
+                    <div>
+                        <label>Date of Joining</label>
+                        <input type="date" id="emp-joining" required>
+                    </div>
+                </div>
+                <div class="form-grid">
+                    <div>
+                        <label>Day Off</label>
+                        <select id="emp-dayoff">
+                            <option value="Friday">Friday</option>
+                            <option value="Saturday">Saturday</option>
+                            <option value="Sunday">Sunday</option>
+                            <option value="Monday">Monday</option>
+                            <option value="Tuesday">Tuesday</option>
+                            <option value="Wednesday">Wednesday</option>
+                            <option value="Thursday">Thursday</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label>Blood Group</label>
+                        <select id="emp-blood">
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                        </select>
+                    </div>
+                </div>
+                <label>Permanent Address</label>
+                <input type="text" id="emp-address" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('emp-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / EDIT OVERTIME -->
+    <div id="ot-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3 id="ot-modal-title">Post Overtime</h3>
+            <form onsubmit="submitOvertimeForm(event)">
+                <input type="hidden" id="ot-id">
+                <label>Employee Name (Non-Management)</label>
+                <select id="ot-emp-select" required onchange="syncOTEmployeeFields()"></select>
+                <div class="form-grid">
+                    <div>
+                        <label>Designation</label>
+                        <input type="text" id="ot-designation-view" readonly>
+                    </div>
+                    <div>
+                        <label>Enroll</label>
+                        <input type="text" id="ot-enroll-view" readonly>
+                    </div>
+                </div>
+                <label>Date</label>
+                <input type="date" id="ot-date" required>
+                <div class="form-grid">
+                    <div>
+                        <label>Starting Time</label>
+                        <input type="time" id="ot-start-time" required onchange="calcOTWorkingHours()">
+                    </div>
+                    <div>
+                        <label>Ending Time</label>
+                        <input type="time" id="ot-end-time" required onchange="calcOTWorkingHours()">
+                    </div>
+                </div>
+                <label>Working Hours</label>
+                <input type="number" step="0.01" id="ot-hours" required>
+                <label>Remarks</label>
+                <input type="text" id="ot-remarks" placeholder="Work details / shift note">
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('ot-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Overtime</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: ADD / EDIT LEAVE -->
+    <div id="leave-modal" class="modal hidden">
+        <div class="modal-content">
+            <h3 id="leave-modal-title">Post Leave</h3>
+            <form onsubmit="submitLeaveForm(event)">
+                <input type="hidden" id="leave-id">
+                <label>Employee Name (Non-Management)</label>
+                <select id="leave-emp-select" required onchange="calcLeaveDays()"></select>
+                <label>Leave Type</label>
+                <select id="leave-type" required onchange="calcLeaveDays()">
+                    <option value="SL">Sick Leave (SL - Max 14/yr)</option>
+                    <option value="CL">Casual Leave (CL - Max 10/yr)</option>
+                    <option value="EL">Earn Leave (EL - Max 20/yr)</option>
+                    <option value="LWP">Leave Without Pay (LWP - Not fixed)</option>
+                </select>
+                <div class="form-grid">
+                    <div>
+                        <label>From Date</label>
+                        <input type="date" id="leave-from" required onchange="calcLeaveDays()">
+                    </div>
+                    <div>
+                        <label>To Date</label>
+                        <input type="date" id="leave-to" required onchange="calcLeaveDays()">
+                    </div>
+                </div>
+                <p id="leave-days-preview" style="margin-top:8px; font-weight:bold; color:#0f1d30;">Total Days: 0</p>
+                <label>Reason</label>
+                <input type="text" id="leave-reason" required>
+                <div class="modal-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeModal('leave-modal')">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Leave</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL: IN-PAGE DOCUMENT VIEWER -->
+    <div id="doc-view-modal" class="modal hidden">
+        <div class="modal-content modal-viewer">
+            <div class="viewer-header">
+                <h3 id="doc-view-title">Document Preview</h3>
+                <button type="button" class="btn btn-danger btn-sm" onclick="closeDocViewModal()">Close</button>
+            </div>
+            <div id="doc-view-body" class="viewer-body"></div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
